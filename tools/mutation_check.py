@@ -31,6 +31,20 @@ MUTANTS = [
     ("{name[:40]!r}", "{name!r}"),
     ("list(dict.fromkeys(find_zone(zone) for zone in args.also))", "[find_zone(zone) for zone in args.also]"),
     ("if not attendee_zones:", "if False:"),
+    ("if not 1 <= meetings <= MAX_MEETINGS:", "if not 1 <= meetings:"),
+    ("r.utc[0] if r.utc else", "r.utc[-1] if r.utc else"),
+    ("(last.day_offset, last.local.time()) == (day_offset, local.time())", "last.local.time() == local.time()"),
+    ("meetings=last.meetings + 1", "meetings=last.meetings + 2"),
+    (
+        "wall_clock(day_offset, local) - wall_clock(last.day_offset, last.local)",
+        "wall_clock(last.day_offset, last.local) - wall_clock(day_offset, local)",
+    ),
+    ("timedelta(weeks=week)", "timedelta(days=week)"),
+    ('sign = "-" if period.shift < timedelta(0) else "+"', 'sign = "+"'),
+    ("if repeat:\n            repeats.append", "if False:\n            repeats.append"),
+    ("(local.date() - when.date()).days", "0"),
+    ("elif report:", "elif False:"),
+    ('r.status != "valid"]', 'r.status == "gap"]'),
 ]
 
 

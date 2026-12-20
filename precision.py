@@ -257,6 +257,8 @@ def describe_weekly(report):
     for zone, periods in report.attendees.items():
         lines.append(zone)
         lines += [describe_period(period) for period in periods]
+    if any(period.day_offset for periods in report.attendees.values() for period in periods):
+        lines.append("+1d: the next day on the attendee's calendar. -1d: the day before. Compared with the organiser.")
     for zone, day, repeat in report.repeats:
         lines.append(f"Note: on {day} the {zone} clock time happens twice; the meeting is the {repeat} one.")
     return "\n".join(lines)

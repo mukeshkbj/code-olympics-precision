@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from precision import MAX_MEETINGS, InputError, clock, main, parse_local, weekly_report
+from precision import MAX_MEETINGS, InputError, clock, describe_weekly, main, parse_local, weekly_report
 from tests.test_properties import EPOCH, ZONE_NAMES, offset_at, transitions
 
 WEEK = 7 * 86400
@@ -39,6 +39,25 @@ class TestHandCheckedSeries(unittest.TestCase):
         shifts = [p.shift for p in report.attendees["Europe/London"]]
         self.assertEqual(shifts, [None] + [timedelta(hours=h) for h in (-1, 1, -1, 1)])
         self.assertEqual((report.last, report.issues, report.repeats), (datetime(2026, 11, 30).date(), [], []))
+
+    def test_text_report_for_the_london_stand_up(self):
+        report = report_for("2026-03-02 09:00", "America/New_York", 40, "Europe/London")
+        self.assertEqual(
+            describe_weekly(report),
+            "Weekly from 2026-03-02 09:00:00 in America/New_York: 40 meetings, last on 2026-11-30\n"
+            "The organiser's own clock (America/New_York) has no skipped or repeated meeting times.\n"
+            "Europe/London\n"
+            "  2026-03-02 .. 2026-03-02    1 meeting  14:00  (UTC+00:00)\n"
+            "  2026-03-09 .. 2026-03-23   3 meetings  13:00  (UTC+00:00)   shift -1h\n"
+            "  2026-03-30 .. 2026-10-19  30 meetings  14:00  (UTC+01:00)   shift +1h\n"
+            "  2026-10-26 .. 2026-10-26    1 meeting  13:00  (UTC+00:00)   shift -1h\n"
+            "  2026-11-02 .. 2026-11-30   5 meetings  14:00  (UTC+00:00)   shift +1h",
+        )
+
+    def test_day_marker_is_explained_when_used(self):
+        report = report_for("2026-03-02 09:00", "America/New_York", 2, "Australia/Sydney")
+        self.assertIn("+1d: the next day", describe_weekly(report))
+        self.assertNotIn("+1d:", describe_weekly(report_for("2026-03-02 09:00", "UTC", 2, "Asia/Kolkata")))
 
     def test_fixed_offset_attendee_drifts_only_with_the_organiser(self):
         report = report_for("2026-03-02 09:00", "America/New_York", 40, "Asia/Kolkata")
