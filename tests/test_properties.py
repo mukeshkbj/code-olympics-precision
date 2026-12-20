@@ -6,6 +6,8 @@ from zoneinfo import ZoneInfo
 from precision import ZONES, InputError, Resolution, format_utc, resolve
 
 EPOCH = datetime(1970, 1, 1)
+UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+START = -2208988800
 END = 2145916800
 WEEK = 7 * 86400
 FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -13,13 +15,17 @@ ZONE_NAMES = sorted(set(ZONES.values()))
 
 
 def offset_at(zone, timestamp):
-    return int(datetime.fromtimestamp(timestamp, zone).utcoffset().total_seconds())
+    if timestamp >= 0:
+        moment = datetime.fromtimestamp(timestamp, zone)
+    else:
+        moment = (UTC_EPOCH + timedelta(seconds=timestamp)).astimezone(zone)
+    return int(moment.utcoffset().total_seconds())
 
 
 def transitions(zone):
-    timestamp, before = 0, offset_at(zone, 0)
+    timestamp, before = START, offset_at(zone, START)
     while timestamp < END:
-        following = timestamp + WEEK
+        following = timestamp + (WEEK if timestamp >= 0 else 4 * WEEK)
         if offset_at(zone, following) != before:
             low, high = timestamp, following
             while high - low > 1:
