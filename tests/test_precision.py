@@ -7,8 +7,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import precision
-from precision import InputError, describe, format_utc, main, resolve
+from tzcheck import core
+from tzcheck.cli import main
+from tzcheck.core import InputError, resolve
+from tzcheck.render import describe, format_utc
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -278,7 +280,7 @@ class TestHostileInput(unittest.TestCase):
                     resolve("2026-03-08 10:00", zone)
 
     def test_missing_tz_database_gets_a_helpful_message(self):
-        with mock.patch.dict(precision.ZONES, clear=True):
+        with mock.patch.dict(core.ZONES, clear=True):
             with self.assertRaisesRegex(InputError, "pip install tzdata"):
                 resolve("2026-07-01 12:00", "Europe/London")
 

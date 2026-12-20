@@ -3,7 +3,8 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from precision import ZONES, InputError, Resolution, format_utc, resolve
+from tzcheck.core import ZONES, InputError, Resolution, resolve
+from tzcheck.render import format_utc
 
 EPOCH = datetime(1970, 1, 1)
 UTC_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
@@ -67,7 +68,7 @@ class TestEveryTransition(unittest.TestCase):
         self.assertEqual(stamps(edge_before), [low - 1 - before], where)
         self.assertEqual(stamps(edge_after), [high - after], where)
 
-    def test_every_clock_change_in_every_zone_from_1970_to_2037(self):
+    def test_every_clock_change_in_every_zone_from_1900_to_2037(self):
         checked = 0
         for key in ZONE_NAMES:
             for instant, before, after in transitions(ZoneInfo(key)):

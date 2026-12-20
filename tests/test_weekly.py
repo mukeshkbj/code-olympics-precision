@@ -6,7 +6,10 @@ import unittest
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from precision import MAX_MEETINGS, InputError, clock, describe_weekly, main, parse_local, weekly_report
+from tzcheck.cli import main
+from tzcheck.core import InputError, parse_local
+from tzcheck.render import clock, describe_weekly
+from tzcheck.weekly import MAX_MEETINGS, weekly_report
 from tests.test_properties import EPOCH, ZONE_NAMES, offset_at, transitions
 
 WEEK = 7 * 86400
@@ -38,7 +41,7 @@ class TestHandCheckedSeries(unittest.TestCase):
         )
         shifts = [p.shift for p in report.attendees["Europe/London"]]
         self.assertEqual(shifts, [None] + [timedelta(hours=h) for h in (-1, 1, -1, 1)])
-        self.assertEqual((report.last, report.issues, report.repeats), (datetime(2026, 11, 30).date(), [], []))
+        self.assertEqual((report.last, report.issues, report.repeats), (datetime(2026, 11, 30).date(), (), ()))
 
     def test_text_report_for_the_london_stand_up(self):
         report = report_for("2026-03-02 09:00", "America/New_York", 40, "Europe/London")
@@ -56,8 +59,8 @@ class TestHandCheckedSeries(unittest.TestCase):
 
     def test_day_marker_is_explained_when_used(self):
         report = report_for("2026-03-02 09:00", "America/New_York", 2, "Australia/Sydney")
-        self.assertIn("+1d: the next day", describe_weekly(report))
-        self.assertNotIn("+1d:", describe_weekly(report_for("2026-03-02 09:00", "UTC", 2, "Asia/Kolkata")))
+        self.assertIn("+Nd: N days later", describe_weekly(report))
+        self.assertNotIn("+Nd:", describe_weekly(report_for("2026-03-02 09:00", "UTC", 2, "Asia/Kolkata")))
 
     def test_fixed_offset_attendee_drifts_only_with_the_organiser(self):
         report = report_for("2026-03-02 09:00", "America/New_York", 40, "Asia/Kolkata")
@@ -149,7 +152,7 @@ class TestWeeklyInput(unittest.TestCase):
         self.assertIn("2026-03-09 .. 2026-03-23   3 meetings  13:00  (UTC+00:00)   shift -1h", out)
         self.assertIn("no skipped or repeated meeting times", out)
         code, out, _ = run("2026-03-01 02:30", "America/New_York", "--weekly", "3")
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
         self.assertIn("2026-03-08 02:30 does not exist; the meeting runs at 03:30", out)
         for bad in ("0", "-3", "521", "x", "1.5"):
             self.assertEqual(run("2026-03-02 09:00", "UTC", "--weekly", bad)[0], 2, bad)
@@ -197,7 +200,7 @@ def oracle_periods(anchor, attendee, start, meetings):
         scheduled = local_seconds(start) + week * WEEK
         instant = oracle_instant(anchor, scheduled)
         wall = instant + offset_at(attendee_zone, instant)
-        key = (wall // 86400 - scheduled // 86400, wall % 86400)
+        key = (wall // 86400 - scheduled // 86400, wall % 86400, offset_at(attendee_zone, instant))
         if periods and tuple(periods[-1][2:]) == key:
             periods[-1][1] += 1
         else:
@@ -217,6 +220,7 @@ class TestAgainstIndependentOracle(unittest.TestCase):
                 p.meetings,
                 p.day_offset,
                 p.local.hour * 3600 + p.local.minute * 60 + p.local.second,
+                int(p.local.utcoffset().total_seconds()),
             )
             for p in report.attendees[attendee]
         ]
