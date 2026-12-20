@@ -1,20 +1,29 @@
 # Progress
 
-Last updated: Sun 20 Dec 2026, 08:40 UTC.
+Last updated: Sun 20 Dec 2026, about 10:00 UTC.
 
 ## Done
-- Core checker `precision.py`: parse, classify (valid, gap, overlap), CLI, exit codes. Standard library only.
-- 33 tests in `tests/test_precision.py`: gaps, overlaps, leap days, half-hour and 45-minute offsets, hostile input, CLI.
-- One test command: `python3 -m unittest`. Evidence: `Ran 33 tests ... OK`.
-- Mutation check: 7 deliberate code breaks run against the tests. 5 caused failures. 2 survived (a missing test for separator and padding), so 2 tests were added and both now fail on those breaks. 1 break (`all` to `any`) behaves the same as the original, so no test can tell them apart.
-- `README.md`: discipline, run, tests, edge cases covered, not handled, decisions, AI use.
-- `demo.sh`, `demo/precision-demo.mp4` (55 s, rendered from real `demo.sh` output), `walkthrough.md`.
+- `precision.py` (174 lines, standard library): parse, classify (valid, gap, overlap), both UTC readings for a repeat, attendee view (`--also`), `--json`, exit codes 0/1/2.
+- 50 tests, `python3 -m unittest`, about 3 seconds. Evidence: `Ran 50 tests ... OK` on Python 3.9, 3.13 and 3.14.
+  - `tests/test_precision.py`: named zones, boundaries, leap days, odd offsets, hostile input, command line.
+  - `tests/test_properties.py`: sweep of every clock change 1970 to 2037 in 555 zones (27,412 on this machine), 3,000 seeded random pairs, 6,000 fuzz strings.
+- Mutation check: 15 deliberate breaks. 14 fail the tests. 1 is equivalent to the original (`any` for `all`).
+- Self-review as a strict judge from a fresh clone. Four weaknesses fixed (see `docs/BRAINSTORM.md`).
+- `README.md` rewritten: discipline, run, test command, edge cases covered, not handled, decisions, AI use.
+- `docs/JUDGING.md` (criteria, prizes, judge actions), `docs/BRAINSTORM.md` (15 ideas scored, 7 done).
+- `docs/SUBMISSION_DRAFT.md`: answers for both Tally forms. Local only, listed in `.gitignore`.
+- Demo video regenerated (63 s) with the attendee scene. `demo.sh`, `walkthrough.md` updated.
+- Commit email set to the GitHub noreply address. History rewritten with the command below.
 
-## Remaining
-- A team member reads the code and can explain every part (brief rule: one member must explain all code).
-- Fresh-clone test from the public URL (a local clone already passes: 33 tests OK, `demo.sh` runs).
-- Optional live screen recording to replace the rendered video.
-- Register every team member (Tally form). Create the public GitHub repository. Push. Submit.
+## Remaining (needs the user)
+- Read the code so one person can explain every part (guide at the end of `docs/SUBMISSION_DRAFT.md`).
+- OK to create the public repository, push, and run the fresh-clone check from the public URL.
+- Register (form 1), then submit (form 2), by Mon 21 Dec 16:00 UTC. Hard deadline 18:00 UTC.
+- Optional: a live screen recording; a CI workflow after the push.
 
-## Deadline
-Official: Mon 21 Dec 2026, 18:00 UTC. Plan: submit by 16:00 UTC.
+## Commands
+Rewrite author and committer, keeping commit times:
+
+```
+FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --env-filter 'export GIT_AUTHOR_NAME="Mukesh Agrawal" GIT_COMMITTER_NAME="Mukesh Agrawal" GIT_AUTHOR_EMAIL="<address>" GIT_COMMITTER_EMAIL="<address>"' -- --all
+```

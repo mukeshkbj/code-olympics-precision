@@ -1,4 +1,4 @@
-# Walkthrough script (about 90 seconds)
+# Walkthrough script (about 2 minutes)
 
 Run from the repository root. Each step has the command and the words to say.
 
@@ -6,11 +6,12 @@ Run from the repository root. Each step has the command and the words to say.
 2. `python3 precision.py "2026-07-01 12:00" America/New_York`. Say: "A normal time has one UTC answer."
 3. `python3 precision.py "2026-11-01 01:30" America/New_York`. Say: "Clocks go back. 01:30 happens twice, so the tool shows both UTC times, earliest first."
 4. `python3 precision.py "2026-03-08 02:30" America/New_York`. Say: "Clocks go forward. 02:30 never happens. The tool says so and shows the next valid time."
-5. `python3 precision.py "2026-10-04 02:15" Australia/Lord_Howe`. Say: "Not every change is one hour. Lord Howe Island moves 30 minutes."
-6. `python3 precision.py "2026-06-15 12:00" Asia/Kathmandu`. Say: "A 45-minute offset works too."
-7. `python3 precision.py "2026-02-29 12:00" Europe/London`. Say: "Bad input is refused with a clear error and exit code 2."
-8. `python3 precision.py "2011-12-30 12:00" Pacific/Apia`. Say: "Samoa skipped a whole day in 2011."
-9. `python3 -m unittest`. Say: "One command runs all 33 tests."
-10. Close. Say: "Python standard library only. The README lists every edge case we test and every case we do not handle."
+5. `python3 precision.py "2026-11-01 01:30" America/New_York --also Europe/London --also Asia/Kolkata`. Say: "For a meeting, the tool shows what each attendee sees, for both readings of the repeated hour."
+6. `python3 precision.py "2026-10-04 02:15" Australia/Lord_Howe`. Say: "Not every change is one hour. Lord Howe Island moves 30 minutes."
+7. `python3 precision.py "2026-06-15 12:00" Asia/Kathmandu`. Say: "A 45-minute offset works too."
+8. `python3 precision.py "2026-02-29 12:00" Europe/London`. Say: "Bad input is refused with a clear error and exit code 2."
+9. `python3 precision.py "2011-12-30 12:00" Pacific/Apia`. Say: "Samoa skipped a whole day in 2011."
+10. `python3 -m unittest`. Say: "One command runs all 50 tests. One of them checks about 27,000 real clock changes in every zone against the zone data."
+11. Close. Say: "Python standard library only. The README lists every edge case we test and every case we do not handle."
 
-`./demo.sh` runs steps 2 to 9 in one go.
+`./demo.sh` runs steps 2 to 10 in one go.

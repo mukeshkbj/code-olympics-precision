@@ -324,7 +324,7 @@ class TestCommandLine(unittest.TestCase):
         self.assertIn("first  occurrence: 2026-11-01T05:30:00Z", done.stdout)
 
     def test_attendees_for_a_valid_time(self):
-        code, out, _ = self.run_cli("2026-10-25 09:00", "Europe/London", "--also", "America/New_York", "Asia/Kathmandu")
+        code, out, _ = self.run_cli("2026-10-25 09:00", "Europe/London", "--also", "America/New_York", "--also", "Asia/Kathmandu")
         self.assertEqual(code, 0)
         self.assertIn("America/New_York  2026-10-25 05:00:00  (UTC-04:00)", out)
         self.assertIn("Asia/Kathmandu    2026-10-25 14:45:00  (UTC+05:45)", out)
@@ -347,6 +347,11 @@ class TestCommandLine(unittest.TestCase):
         self.assertIn("2026-10-25 01:30:00  (UTC+00:00)  [this local time happens twice; this is the second one]", out)
         _, out, _ = self.run_cli("2026-10-25 02:30", "UTC", "--also", "Europe/London")
         self.assertNotIn("happens twice", out)
+
+    def test_options_may_come_before_the_positional_arguments(self):
+        code, out, _ = self.run_cli("--also", "Asia/Kolkata", "--also", "UTC", "2026-06-15 12:00", "Europe/London")
+        self.assertEqual(code, 0)
+        self.assertIn("Asia/Kolkata  2026-06-15 16:30:00", out)
 
     def test_bad_attendee_zone_or_range_is_an_input_error(self):
         self.assertEqual(self.run_cli("2026-07-01 12:00", "UTC", "--also", "Nowhere/X")[0], 2)
@@ -376,6 +381,19 @@ class TestCommandLine(unittest.TestCase):
                 self.assertEqual(done.returncode, 2)
                 self.assertTrue(done.stderr.startswith("error:"), done.stderr[:200])
                 self.assertNotIn("Traceback", done.stderr)
+
+    def test_describe_overlap_and_gap_exact_text(self):
+        self.assertEqual(
+            describe(resolve("2026-11-01 01:30", "America/New_York")),
+            "2026-11-01 01:30:00 in America/New_York: AMBIGUOUS, repeated time (clocks go back 1h)\n"
+            "  first  occurrence: 2026-11-01T05:30:00Z  (UTC-04:00)\n"
+            "  second occurrence: 2026-11-01T06:30:00Z  (UTC-05:00)",
+        )
+        self.assertEqual(
+            describe(resolve("2026-03-08 02:30", "America/New_York")),
+            "2026-03-08 02:30:00 in America/New_York: DOES NOT EXIST, skipped time (clocks go forward 1h)\n"
+            "  next valid time: 2026-03-08 03:30:00  2026-03-08T07:30:00Z  (UTC-04:00)",
+        )
 
     def test_describe_valid(self):
         self.assertEqual(

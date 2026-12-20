@@ -153,7 +153,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Check a local time in an IANA time zone for DST gaps and overlaps.")
     parser.add_argument("time", help='local time, "YYYY-MM-DD HH:MM[:SS]"')
     parser.add_argument("zone", help="IANA zone name, e.g. Europe/London")
-    parser.add_argument("--also", nargs="+", default=[], metavar="ZONE", help="show the same moment for attendees in these zones")
+    parser.add_argument("--also", action="append", default=[], metavar="ZONE", help="show the same moment for an attendee in this zone (repeat for more)")
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
     args = parser.parse_args(argv)
     try:
