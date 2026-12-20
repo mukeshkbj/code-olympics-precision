@@ -180,6 +180,97 @@ class TestWeeklyInput(unittest.TestCase):
         return out.getvalue()
 
 
+def run_cli(*args):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = main(list(args))
+        except SystemExit as stop:
+            code = stop.code
+    return code, out.getvalue(), err.getvalue()
+
+
+class TestReportedDefects(unittest.TestCase):
+    def test_two_zones_that_change_together_keep_the_right_offset_per_period(self):
+        report = report_for("2026-01-05 09:00", "America/New_York", 52, "America/Chicago")
+        periods = report.attendees["America/Chicago"]
+        self.assertEqual(
+            [
+                (str(p.first), str(p.last), p.meetings, clock(p.local), p.local.utcoffset().total_seconds() / 3600)
+                for p in periods
+            ],
+            [
+                ("2026-01-05", "2026-03-02", 9, "08:00", -6),
+                ("2026-03-09", "2026-10-26", 34, "08:00", -5),
+                ("2026-11-02", "2026-12-28", 9, "08:00", -6),
+            ],
+        )
+        self.assertEqual([p.shift for p in periods], [None, timedelta(0), timedelta(0)])
+        _, out, _ = run_cli("2026-01-05 09:00", "America/New_York", "--also", "America/Chicago", "--weekly", "52")
+        row = "2026-03-09 .. 2026-10-26  34 meetings  08:00  (UTC-05:00)   same clock time, new UTC offset"
+        self.assertIn(row, out)
+
+    def test_one_meeting_is_singular(self):
+        _, out, _ = run_cli("2026-03-02 09:00", "America/New_York", "--weekly", "1")
+        self.assertIn("in America/New_York: 1 meeting, last on 2026-03-02", out)
+        self.assertNotIn("1 meetings", out)
+
+    def test_exit_code_is_1_when_any_meeting_is_in_a_skipped_or_repeated_hour(self):
+        self.assertEqual(run_cli("2026-10-25 01:30", "America/New_York", "--weekly", "2")[0], 1)
+        self.assertEqual(run_cli("2026-10-25 01:30", "America/New_York", "--weekly", "1")[0], 0)
+        self.assertEqual(run_cli("2026-03-01 02:30", "America/New_York", "--weekly", "3")[0], 1)
+        drift_only = run_cli("2026-03-02 09:00", "America/New_York", "--also", "Europe/London", "--weekly", "40")
+        self.assertEqual(drift_only[0], 0)
+
+    def test_meeting_limit_is_exactly_520(self):
+        code, out, _ = run_cli("2026-03-02 09:00", "UTC", "--weekly", "520")
+        self.assertEqual(code, 0)
+        self.assertIn("520 meetings, last on 2036-02-11", out)
+        self.assertEqual(run_cli("2026-03-02 09:00", "UTC", "--weekly", "521")[0], 2)
+        self.assertEqual(report_for("2026-03-02 09:00", "UTC", 520).meetings, 520)
+        with self.assertRaises(InputError):
+            report_for("2026-03-02 09:00", "UTC", 521)
+
+    def test_meeting_count_accepts_only_plain_ascii_digits(self):
+        for bad in ("5_0", "\u0663", "\uff10\uff15", " 5", "+5", "1e3", "0x10", "", "-3", "1.5", "9" * 5000):
+            with self.subTest(bad=bad[:12]):
+                code, out, err = run_cli("2026-03-02 09:00", "UTC", "--weekly", bad)
+                self.assertEqual((code, out), (2, ""))
+                self.assertLess(len(err), 400)
+        self.assertEqual(run_cli("2026-03-02 09:00", "UTC", "--weekly", "007")[0], 0)
+
+    def test_day_markers_up_to_two_days_either_way(self):
+        _, out, _ = run_cli("2026-12-28 23:30", "Pacific/Pago_Pago", "--also", "Pacific/Kiritimati", "--weekly", "3")
+        self.assertIn("2026-12-28 .. 2027-01-11   3 meetings  00:30 +2d  (UTC+14:00)", out)
+        _, out, _ = run_cli("2026-12-28 10:00", "Pacific/Kiritimati", "--also", "Pacific/Pago_Pago", "--weekly", "2")
+        self.assertIn("2026-12-28 .. 2027-01-04   2 meetings  09:00 -1d  (UTC-11:00)", out)
+        self.assertIn("+Nd: N days later on the attendee's calendar than the organiser's. -Nd: N days earlier.", out)
+
+    def test_repeat_note_uses_the_attendee_calendar_date(self):
+        code, out, _ = run_cli("2026-10-24 13:30", "Pacific/Pago_Pago", "--also", "Europe/London", "--weekly", "1")
+        self.assertEqual(code, 0)
+        self.assertIn("01:30 +1d  (UTC+01:00)", out)
+        note = "Note: on 2026-10-25 the Europe/London clock time happens twice; the meeting is the first one."
+        self.assertIn(note, out)
+
+    def test_half_hour_shift_and_seconds_are_shown(self):
+        report = report_for("2026-04-01 09:00", "Australia/Lord_Howe", 8, "Asia/Kathmandu")
+        self.assertEqual([p.shift for p in report.attendees["Asia/Kathmandu"]], [None, timedelta(minutes=30)])
+        _, out, _ = run_cli("2026-04-01 09:00", "Australia/Lord_Howe", "--also", "Asia/Kathmandu", "--weekly", "8")
+        self.assertIn("7 meetings  04:15  (UTC+05:45)   shift +0h30m", out)
+        _, out, _ = run_cli("2026-03-02 09:00:30", "UTC", "--also", "Asia/Kolkata", "--weekly", "1")
+        self.assertIn("1 meeting  14:30:30  (UTC+05:30)", out)
+
+    def test_json_carries_day_offset_and_organiser_issues(self):
+        also = ["--also", "Australia/Sydney", "--weekly", "2", "--json"]
+        _, out, _ = run_cli("2026-03-02 09:00", "America/New_York", *also)
+        periods = json.loads(out)["weekly"]["attendees"][0]["periods"]
+        self.assertEqual([p["day_offset"] for p in periods], [1, 1])
+        _, out, _ = run_cli("2026-03-01 02:30", "America/New_York", "--weekly", "3", "--json")
+        issues = json.loads(out)["weekly"]["organiser_issues"]
+        self.assertEqual(issues, [{"local": "2026-03-08T02:30:00", "status": "gap"}])
+
+
 def local_seconds(moment):
     return int((moment - EPOCH).total_seconds())
 

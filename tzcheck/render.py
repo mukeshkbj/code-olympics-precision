@@ -5,10 +5,7 @@ from datetime import datetime, timedelta, timezone
 from tzcheck.core import Resolution, local_view
 from tzcheck.weekly import Period, WeeklyReport
 
-LEGEND = (
-    "+Nd: N days later on the attendee's calendar than the organiser's. -Nd: N days earlier. "
-    "Offsets are UTC offsets."
-)
+LEGEND = "+Nd: N days later on the attendee's calendar than the organiser's. -Nd: N days earlier."
 
 
 def format_offset(offset: timedelta) -> str:
