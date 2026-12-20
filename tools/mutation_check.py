@@ -79,7 +79,7 @@ def main():
     survivors = []
     for path, old, new in MUTANTS:
         alive = survives(path, old, new)
-        print("SURVIVED" if alive else "killed  ", path, old.splitlines()[0][:60], "->", new.splitlines()[0][:40])
+        print("SURVIVED" if alive else "killed  ", path, old.partition("\n")[0][:60], "->", new.partition("\n")[0][:40])
         if alive:
             survivors.append(new)
     print(f"{len(MUTANTS) - len(survivors)} of {len(MUTANTS)} mutants killed")
