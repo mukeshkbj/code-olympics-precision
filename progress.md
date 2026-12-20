@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: Sun 20 Dec 2026, about 10:00 UTC.
+Last updated: Sun 20 Dec 2026, about 09:30 UTC.
 
 ## Done
 - `precision.py` (174 lines, standard library): parse, classify (valid, gap, overlap), both UTC readings for a repeat, attendee view (`--also`), `--json`, exit codes 0/1/2.
