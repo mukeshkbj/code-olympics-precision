@@ -4,12 +4,13 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, available_timezones
 
 # `from __future__ import annotations` above keeps `datetime | None` working on Python 3.9.
 PAD = " \t\r\n"
+MAX_MEETINGS = 520
 TIME_RE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?")
 # Bare abbreviations are legacy fixed or one-region rules: "EST" never observes daylight time, but a user
 # typing it in July means New York. Refuse them instead of returning a confident wrong answer.
@@ -51,8 +52,10 @@ def find_zone(name):
 
 
 def resolve(text, zone_name):
-    local = parse_local(text)
-    key = find_zone(zone_name)
+    return classify(parse_local(text), find_zone(zone_name))
+
+
+def classify(local, key):
     zone = ZoneInfo(key)
     readings = [local.replace(tzinfo=zone, fold=fold) for fold in (0, 1)]
     offsets = tuple(reading.utcoffset() for reading in readings)
@@ -143,7 +146,7 @@ def attendee_dict(zone, local, repeat):
     return {"zone": zone, "local": local.isoformat(), "repeat": repeat}
 
 
-def as_dict(result, attendee_zones):
+def as_dict(result, attendee_zones, report=None):
     return {
         "local": result.local.isoformat(),
         "zone": result.zone,
@@ -156,6 +159,132 @@ def as_dict(result, attendee_zones):
             {"utc": format_utc(utc), "views": [attendee_dict(*row) for row in rows]}
             for utc, rows in views(result, attendee_zones)
         ],
+        "weekly": weekly_dict(report) if report else None,
+    }
+
+
+@dataclass(frozen=True)
+class Period:
+    first: date
+    last: date
+    meetings: int
+    local: datetime
+    day_offset: int
+    shift: timedelta | None
+
+
+@dataclass(frozen=True)
+class WeeklyReport:
+    start: datetime
+    zone: str
+    meetings: int
+    last: date
+    issues: list[Resolution]
+    attendees: dict[str, list[Period]]
+    repeats: list[tuple[str, date, str]]
+
+
+def wall_clock(day_offset, local):
+    return timedelta(days=day_offset, hours=local.hour, minutes=local.minute, seconds=local.second)
+
+
+def attendee_periods(scheduled, instants, zone):
+    periods, repeats = [], []
+    for when, instant in zip(scheduled, instants):
+        local, repeat = local_view(instant, zone)
+        day_offset = (local.date() - when.date()).days
+        if repeat:
+            repeats.append((zone, when.date(), repeat))
+        last = periods[-1] if periods else None
+        if last and (last.day_offset, last.local.time()) == (day_offset, local.time()):
+            periods[-1] = replace(last, last=when.date(), meetings=last.meetings + 1)
+        else:
+            shift = wall_clock(day_offset, local) - wall_clock(last.day_offset, last.local) if last else None
+            periods.append(Period(when.date(), when.date(), 1, local, day_offset, shift))
+    return periods, repeats
+
+
+def weekly_report(start, zone, meetings, attendee_zones):
+    if not 1 <= meetings <= MAX_MEETINGS:
+        raise InputError(f"--weekly must be between 1 and {MAX_MEETINGS}")
+    try:
+        scheduled = [start + timedelta(weeks=week) for week in range(meetings)]
+    except OverflowError:
+        raise InputError("the weekly series runs past year 9999") from None
+    results = [classify(when, zone) for when in scheduled]
+    # RFC 5545, which calendars follow: a repeated time means its first occurrence, and a skipped
+    # time uses the offset from before the gap. Those are the fold=0 reading, utc[0] here.
+    instants = [r.utc[0] if r.utc else r.next_valid.astimezone(timezone.utc) for r in results]
+    attendees, repeats = {}, []
+    for attendee in attendee_zones:
+        attendees[attendee], found = attendee_periods(scheduled, instants, attendee)
+        repeats += found
+    issues = [r for r in results if r.status != "valid"]
+    return WeeklyReport(start, zone, meetings, scheduled[-1].date(), issues, attendees, repeats)
+
+
+def clock(moment):
+    return moment.strftime("%H:%M:%S" if moment.second else "%H:%M")
+
+
+def describe_period(period):
+    count = f"{period.meetings} meeting" + ("" if period.meetings == 1 else "s")
+    day = f" {period.day_offset:+d}d" if period.day_offset else ""
+    shift = ""
+    if period.shift is not None:
+        sign = "-" if period.shift < timedelta(0) else "+"
+        shift = f"   shift {sign}{format_shift(abs(period.shift))}"
+    zone_time = f"{clock(period.local)}{day}  ({format_offset(period.local.utcoffset())})"
+    return f"  {period.first} .. {period.last}  {count:>11}  {zone_time}{shift}"
+
+
+def describe_issue(issue):
+    when = f"{issue.local.date()} {clock(issue.local)}"
+    if issue.status == "gap":
+        runs_at = clock(issue.next_valid)
+        return f"  {when} does not exist; the meeting runs at {runs_at} (RFC 5545 uses the offset before the gap)"
+    return f"  {when} happens twice; the first occurrence is used (RFC 5545)"
+
+
+def describe_weekly(report):
+    start = report.start.isoformat(sep=" ")
+    head = f"Weekly from {start} in {report.zone}: {report.meetings} meetings, last on {report.last}"
+    if report.issues:
+        lines = [head, f"The organiser's own clock ({report.zone}) has problem weeks:"]
+        lines += [describe_issue(issue) for issue in report.issues]
+    else:
+        lines = [head, f"The organiser's own clock ({report.zone}) has no skipped or repeated meeting times."]
+    for zone, periods in report.attendees.items():
+        lines.append(zone)
+        lines += [describe_period(period) for period in periods]
+    for zone, day, repeat in report.repeats:
+        lines.append(f"Note: on {day} the {zone} clock time happens twice; the meeting is the {repeat} one.")
+    return "\n".join(lines)
+
+
+def weekly_dict(report):
+    return {
+        "meetings": report.meetings,
+        "last": report.last.isoformat(),
+        "organiser_issues": [{"local": issue.local.isoformat(), "status": issue.status} for issue in report.issues],
+        "attendees": [
+            {
+                "zone": zone,
+                "periods": [
+                    {
+                        "first": period.first.isoformat(),
+                        "last": period.last.isoformat(),
+                        "meetings": period.meetings,
+                        "local": period.local.isoformat(),
+                        "day_offset": period.day_offset,
+                        "shift_seconds": None if period.shift is None else int(period.shift.total_seconds()),
+                    }
+                    for period in periods
+                ],
+            }
+            for zone, periods in report.attendees.items()
+        ],
+        "repeats": [{"zone": zone, "date": day.isoformat(), "which": which} for zone, day, which in report.repeats],
     }
 
 
@@ -170,13 +299,24 @@ def main(argv=None):
         metavar="ZONE",
         help="show the same moment for an attendee in this zone (repeat for more)",
     )
+    parser.add_argument(
+        "--weekly",
+        type=int,
+        metavar="N",
+        help="treat the time as a weekly meeting and report how attendees' local times drift over N meetings",
+    )
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
     args = parser.parse_args(argv)
     try:
         result = resolve(args.time, args.zone)
         attendees = list(dict.fromkeys(find_zone(zone) for zone in args.also))
+        report = None
+        if args.weekly is not None:
+            report = weekly_report(result.local, result.zone, args.weekly, attendees)
         if args.json:
-            output = json.dumps(as_dict(result, attendees))
+            output = json.dumps(as_dict(result, attendees, report))
+        elif report:
+            output = describe(result) + "\n" + describe_weekly(report)
         else:
             output = describe(result) + ("\n" + describe_attendees(result, attendees) if attendees else "")
     except InputError as error:
