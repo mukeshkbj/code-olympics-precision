@@ -1,10 +1,13 @@
 import contextlib
 import io
+import json
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import precision
 from precision import InputError, describe, format_utc, main, resolve
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -92,6 +95,13 @@ class TestGaps(unittest.TestCase):
         for text, status, utc in cases:
             with self.subTest(text=text):
                 self.assertEqual(readings(text, "Europe/London"), (status, utc))
+
+    def test_negative_dst_zone_dublin(self):
+        self.assertEqual(readings("2026-03-29 01:30", "Europe/Dublin"), ("gap", []))
+        self.assertEqual(
+            readings("2026-10-25 01:30", "Europe/Dublin"),
+            ("overlap", ["2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z"]),
+        )
 
     def test_half_hour_gap_lord_howe(self):
         self.assertEqual(readings("2026-10-04 01:59:59", "Australia/Lord_Howe")[0], "valid")
@@ -234,12 +244,26 @@ class TestHostileInput(unittest.TestCase):
             "Europe/London\x00",
             "UTC+5",
             "+05:30",
+            "EST",
+            "PST",
+            "IST",
+            "CET",
+            "EST5EDT",
             "Z" * 1_000_000,
         ]
         for zone in bad:
             with self.subTest(zone=zone[:30]):
                 with self.assertRaises(InputError):
                     resolve("2026-03-08 10:00", zone)
+
+    def test_missing_tz_database_gets_a_helpful_message(self):
+        with mock.patch.dict(precision.ZONES, clear=True):
+            with self.assertRaisesRegex(InputError, "pip install tzdata"):
+                resolve("2026-07-01 12:00", "Europe/London")
+
+    def test_bare_utc_and_gmt_are_accepted(self):
+        for zone in ("UTC", "utc", "GMT"):
+            self.assertEqual(readings("2026-07-01 12:00", zone), ("valid", ["2026-07-01T12:00:00Z"]))
 
     def test_times_beyond_utc_range_are_rejected(self):
         for text, zone in [("9999-12-31 23:59", "America/New_York"), ("0001-01-01 00:00", "Asia/Kolkata")]:
@@ -298,6 +322,60 @@ class TestCommandLine(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 1)
         self.assertIn("first  occurrence: 2026-11-01T05:30:00Z", done.stdout)
+
+    def test_attendees_for_a_valid_time(self):
+        code, out, _ = self.run_cli("2026-10-25 09:00", "Europe/London", "--also", "America/New_York", "Asia/Kathmandu")
+        self.assertEqual(code, 0)
+        self.assertIn("America/New_York  2026-10-25 05:00:00  (UTC-04:00)", out)
+        self.assertIn("Asia/Kathmandu    2026-10-25 14:45:00  (UTC+05:45)", out)
+
+    def test_attendees_for_each_reading_of_an_overlap(self):
+        _, out, _ = self.run_cli("2026-11-01 01:30", "America/New_York", "--also", "Asia/Kolkata")
+        self.assertIn("attendees if first occurrence (2026-11-01T05:30:00Z)", out)
+        self.assertIn("Asia/Kolkata  2026-11-01 11:00:00  (UTC+05:30)", out)
+        self.assertIn("attendees if second occurrence (2026-11-01T06:30:00Z)", out)
+        self.assertIn("Asia/Kolkata  2026-11-01 12:00:00  (UTC+05:30)", out)
+
+    def test_attendees_for_a_gap_use_the_next_valid_time(self):
+        _, out, _ = self.run_cli("2026-03-08 02:30", "America/New_York", "--also", "Europe/London")
+        self.assertIn("attendees at the next valid time (2026-03-08T07:30:00Z)", out)
+
+    def test_attendee_whose_own_clock_repeats_is_flagged(self):
+        _, out, _ = self.run_cli("2026-10-25 00:30", "UTC", "--also", "Europe/London")
+        self.assertIn("2026-10-25 01:30:00  (UTC+01:00)  [this local time happens twice; this is the first one]", out)
+        _, out, _ = self.run_cli("2026-10-25 01:30", "UTC", "--also", "Europe/London")
+        self.assertIn("2026-10-25 01:30:00  (UTC+00:00)  [this local time happens twice; this is the second one]", out)
+        _, out, _ = self.run_cli("2026-10-25 02:30", "UTC", "--also", "Europe/London")
+        self.assertNotIn("happens twice", out)
+
+    def test_bad_attendee_zone_or_range_is_an_input_error(self):
+        self.assertEqual(self.run_cli("2026-07-01 12:00", "UTC", "--also", "Nowhere/X")[0], 2)
+        self.assertEqual(self.run_cli("9999-12-31 12:00", "UTC", "--also", "Pacific/Kiritimati")[0], 2)
+
+    def test_json_output(self):
+        code, out, _ = self.run_cli("2026-11-01 01:30", "America/New_York", "--json", "--also", "Asia/Kolkata")
+        data = json.loads(out)
+        self.assertEqual(code, 1)
+        self.assertEqual(data["status"], "overlap")
+        self.assertEqual(data["utc"], ["2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z"])
+        self.assertEqual(data["offsets"], ["UTC-04:00", "UTC-05:00"])
+        self.assertEqual(data["shift_seconds"], 3600)
+        self.assertIsNone(data["next_valid"])
+        self.assertEqual(data["attendees"][1]["views"][0], {"zone": "Asia/Kolkata", "local": "2026-11-01T12:00:00+05:30", "repeat": None})
+
+    def test_json_for_gap_and_valid(self):
+        gap = json.loads(self.run_cli("2026-03-08 02:30", "America/New_York", "--json")[1])
+        self.assertEqual((gap["status"], gap["utc"], gap["next_valid"]), ("gap", [], "2026-03-08T03:30:00-04:00"))
+        valid = json.loads(self.run_cli("2026-06-15 12:00", "Asia/Kolkata", "--json")[1])
+        self.assertEqual((valid["status"], valid["utc"], valid["attendees"]), ("valid", ["2026-06-15T06:30:00Z"], []))
+
+    def test_unicode_and_huge_arguments_never_traceback(self):
+        for args in (["２０２６-03-08 10:00", "UTC"], ["2026-03-08 10:00", "Zürich/Stadt"], ["9" * 100_000, "UTC"], ["2026-03-08 10:00", "x" * 100_000]):
+            with self.subTest(arg=args[0][:12] + args[1][:12]):
+                done = subprocess.run([sys.executable, str(ROOT / "precision.py"), *args], capture_output=True, text=True, cwd=ROOT)
+                self.assertEqual(done.returncode, 2)
+                self.assertTrue(done.stderr.startswith("error:"), done.stderr[:200])
+                self.assertNotIn("Traceback", done.stderr)
 
     def test_describe_valid(self):
         self.assertEqual(

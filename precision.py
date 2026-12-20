@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import argparse
+import json
 import re
 import sys
 from dataclasses import dataclass
@@ -6,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, available_timezones
 
 TIME_RE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?")
-ZONES = {name.lower(): name for name in available_timezones()}
+ZONES = {name.lower(): name for name in available_timezones() if "/" in name or name in ("UTC", "GMT")}
 
 
 class InputError(ValueError):
@@ -38,7 +41,7 @@ def find_zone(name):
     canonical = ZONES.get(name.strip().lower())
     if canonical is None:
         hint = "" if ZONES else " (no tz database found: run `pip install tzdata`)"
-        raise InputError(f"unknown time zone {name[:40]!r}; use an IANA name such as Europe/London{hint}")
+        raise InputError(f"unknown time zone {name[:40]!r}; use a Region/City IANA name such as Europe/London{hint}")
     return canonical
 
 
@@ -95,17 +98,75 @@ def describe(result):
     )
 
 
+def local_view(utc, zone_name):
+    try:
+        local = utc.astimezone(ZoneInfo(zone_name))
+    except OverflowError:
+        raise InputError(f"attendee time in {zone_name} is outside the years 1 to 9999") from None
+    twice = local.replace(fold=1 - local.fold).utcoffset() != local.utcoffset()
+    return local, ("second" if local.fold else "first") if twice else None
+
+
+def views(result, attendee_zones):
+    instants = result.utc or (result.next_valid.astimezone(timezone.utc),)
+    return [(utc, [(zone, *local_view(utc, zone)) for zone in attendee_zones]) for utc in instants]
+
+
+def describe_attendees(result, attendee_zones):
+    titles = {
+        "valid": ["attendees"],
+        "gap": ["attendees at the next valid time"],
+        "overlap": ["attendees if first occurrence", "attendees if second occurrence"],
+    }[result.status]
+    width = max(map(len, attendee_zones))
+    lines = []
+    for title, (utc, rows) in zip(titles, views(result, attendee_zones)):
+        lines.append(f"  {title} ({format_utc(utc)}):")
+        for zone, local, repeat in rows:
+            note = f"  [this local time happens twice; this is the {repeat} one]" if repeat else ""
+            lines.append(f"    {zone:<{width}}  {local.replace(tzinfo=None).isoformat(sep=' ')}  ({format_offset(local.utcoffset())}){note}")
+    return "\n".join(lines)
+
+
+def as_dict(result, attendee_zones):
+    return {
+        "local": result.local.isoformat(),
+        "zone": result.zone,
+        "status": result.status,
+        "shift_seconds": int(result.shift.total_seconds()),
+        "utc": [format_utc(utc) for utc in result.utc],
+        "offsets": [format_offset(offset) for offset in result.offsets],
+        "next_valid": result.next_valid.isoformat() if result.next_valid else None,
+        "attendees": [
+            {
+                "utc": format_utc(utc),
+                "views": [{"zone": zone, "local": local.isoformat(), "repeat": repeat} for zone, local, repeat in rows],
+            }
+            for utc, rows in views(result, attendee_zones)
+        ]
+        if attendee_zones
+        else [],
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Check a local time in an IANA time zone for DST gaps and overlaps.")
     parser.add_argument("time", help='local time, "YYYY-MM-DD HH:MM[:SS]"')
     parser.add_argument("zone", help="IANA zone name, e.g. Europe/London")
+    parser.add_argument("--also", nargs="+", default=[], metavar="ZONE", help="show the same moment for attendees in these zones")
+    parser.add_argument("--json", action="store_true", help="print JSON instead of text")
     args = parser.parse_args(argv)
     try:
         result = resolve(args.time, args.zone)
+        attendees = [find_zone(zone) for zone in args.also]
+        if args.json:
+            output = json.dumps(as_dict(result, attendees))
+        else:
+            output = "\n".join([describe(result), describe_attendees(result, attendees)] if attendees else [describe(result)])
     except InputError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    print(describe(result))
+    print(output)
     return 0 if result.status == "valid" else 1
 
 
