@@ -55,3 +55,29 @@ Weaknesses left:
 - The demo video is rendered, not a live capture.
 - No CI badge.
 - Overlap and gap exit with code 1. A script that wants "ambiguous" and "missing" apart must read `--json`.
+
+## Round 2: a feature that is useful and provable (Innovation)
+
+Innovation was the weakest score (about 6.5 out of 10 in the independent review). Scores: appeal to judges, real usefulness (1 low to 5 high), effort (S, M, L), risk to correctness.
+
+| # | Idea | Appeal | Useful | Effort | Risk | Decision |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Weekly drift report (weeks where an attendee's local time shifts because zones change clocks on different dates) | 5 | 5 | M | low: an independent oracle can check every output | Done (`--weekly`) |
+| 2 | `.ics` checker (flag events in a skipped or repeated hour) | 4 | 4 | L | high: `VTIMEZONE`, `RRULE`, line folding and exceptions make it hard to prove correct | Skipped |
+| 3 | Fair-window finder (N zones, working hours, next K weeks) | 4 | 4 | M | medium: "fair" is a policy choice, so tests can only check the policy | Skipped. Possible next step on top of #1 |
+| 4 | "Explain" output (which transition, tz database version) | 3 | 3 | M | medium: needs a bisect and the tz version is not portable | Skipped |
+| 5 | Daily, monthly and "every second Tuesday" series | 2 | 3 | M | medium: month-end and week-of-month rules grow fast | Skipped |
+| 6 | Nearest safe times either side of a gap or overlap | 3 | 3 | S | low | Skipped: the gap already shows the next valid time |
+| 7 | Zone abbreviations in the output (EDT, BST) | 2 | 3 | S | medium: names vary by tz database and some zones give numbers | Skipped |
+| 8 | Calendar link generator (Google, Outlook) | 2 | 2 | S | high: cannot be tested here | Skipped |
+| 9 | Web page | 3 | 3 | L | off lane, and not provable the same way | Skipped |
+| 10 | Batch mode from a file | 2 | 3 | M | medium | Skipped |
+
+Chosen: #1 only. The brief says ten half-built features lose to four finished ones, and the lane rewards correctness that can be proved. The drift report needs only what the program already computes (the meeting instant and the attendee's local time), so it adds one idea and no dependency.
+
+How it is checked:
+- Hand-computed series for the stand-up example (London, Kolkata, Sydney), a meeting inside a skipped hour, a meeting inside a repeated hour, and an attendee whose own clock repeats.
+- An independent oracle in the test file. It finds the meeting instant with its own search over UTC offsets, and it applies the RFC 5545 rule itself. It agrees on 150 random zone pairs and 250 series built around real clock changes.
+- 11 new mutants (wrong repeat, wrong week step, lost day offset, wrong shift sign and others). All are caught.
+
+Estimated effect on the review scores (my estimate, not a measurement): Innovation from about 6.5 to about 7.5 to 8, because the feature is both unusual and checkable. Other scores should not move.

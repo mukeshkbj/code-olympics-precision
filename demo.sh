@@ -7,6 +7,7 @@ done <<'LIST'
 python3 precision.py "2026-07-01 12:00" America/New_York
 python3 precision.py "2026-11-01 01:30" America/New_York
 python3 precision.py "2026-03-08 02:30" America/New_York
+python3 precision.py "2026-03-02 09:00" America/New_York --also Europe/London --weekly 40
 python3 precision.py "2026-11-01 01:30" America/New_York --also Europe/London --also Asia/Kolkata
 python3 precision.py "2026-10-04 02:15" Australia/Lord_Howe
 python3 precision.py "2026-06-15 12:00" Asia/Kathmandu

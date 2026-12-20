@@ -2,7 +2,42 @@
 
 **Discipline: Precision** (Code Olympics Winter Championship 2026). One person entered this project.
 
-When clocks change, some local times do not exist and some happen twice. "Meet at 01:30 on 1 November in New York" has two valid UTC times. "Meet at 02:30 on 8 March in New York" has none. Precision takes a local time and a place, and tells you which case you have. It can also show what each attendee in other zones sees.
+When clocks change, some local times do not exist and some happen twice. "Meet at 01:30 on 1 November in New York" has two valid UTC times. "Meet at 02:30 on 8 March in New York" has none. Precision takes a local time and a place, and tells you which case you have. It can also show what each attendee in other zones sees. Its main feature is the **weekly drift report**: for a recurring meeting, it lists the exact weeks when an attendee's local time shifts.
+
+## The weekly drift report
+
+Your team in New York has a weekly stand-up at 09:00. Your colleagues in London see it at 14:00 for most of the year. But the US and the UK change their clocks on different dates, so for a few weeks every spring and autumn the London time is 13:00. A calendar shows the series as one line and hides this. Precision lists the weeks:
+
+```
+python3 precision.py "2026-03-02 09:00" America/New_York --also Europe/London --also Asia/Kolkata --weekly 40
+```
+
+```
+2026-03-02 09:00:00 in America/New_York: valid
+  UTC 2026-03-02T14:00:00Z  (UTC-05:00)
+Weekly from 2026-03-02 09:00:00 in America/New_York: 40 meetings, last on 2026-11-30
+The organiser's own clock (America/New_York) has no skipped or repeated meeting times.
+Europe/London
+  2026-03-02 .. 2026-03-02    1 meeting  14:00  (UTC+00:00)
+  2026-03-09 .. 2026-03-23   3 meetings  13:00  (UTC+00:00)   shift -1h
+  2026-03-30 .. 2026-10-19  30 meetings  14:00  (UTC+01:00)   shift +1h
+  2026-10-26 .. 2026-10-26    1 meeting  13:00  (UTC+00:00)   shift -1h
+  2026-11-02 .. 2026-11-30   5 meetings  14:00  (UTC+00:00)   shift +1h
+Asia/Kolkata
+  2026-03-02 .. 2026-03-02    1 meeting  19:30  (UTC+05:30)
+  2026-03-09 .. 2026-10-26  34 meetings  18:30  (UTC+05:30)   shift -1h
+  2026-11-02 .. 2026-11-30   5 meetings  19:30  (UTC+05:30)   shift +1h
+```
+
+Read it as: London sees 14:00, then 13:00 for three meetings (9, 16 and 23 March, after the US changes but before the UK does), then 14:00 again. It also shows the one week in October (26 October) when the UK has changed back and the US has not. Kolkata has no daylight time, so it moves with New York only.
+
+The report also covers these cases:
+
+- The organiser's own meeting falls in a skipped or repeated hour on some week (for example 02:30 on the Sunday the US clocks go forward). Calendars follow RFC 5545: a skipped time runs one hour later, using the offset before the gap, and a repeated time means the first occurrence. The report names those weeks and what really happens.
+- An attendee is on another calendar day from the organiser. The time gets a `+1d` or `-1d` marker.
+- An attendee's own local time happens twice on a meeting day. The report adds a note.
+
+The series keeps the same local wall-clock time each week in the organiser's zone, which is how calendars store a recurring event. `--weekly N` takes 1 to 520 meetings.
 
 ## Run it
 
@@ -41,7 +76,7 @@ python3 precision.py "2026-10-25 00:30" UTC --also Europe/London --also America/
     America/New_York  2026-10-24 20:30:00  (UTC-04:00)
 ```
 
-Duplicate zones are shown once. Add `--json` for machine-readable output (keys: `local`, `zone`, `status`, `shift_seconds`, `utc`, `offsets`, `next_valid`, `attendees`). Errors are always plain text on stderr, also with `--json`.
+Duplicate zones are shown once. Add `--weekly N` for the drift report above. Add `--json` for machine-readable output (keys: `local`, `zone`, `status`, `shift_seconds`, `utc`, `offsets`, `next_valid`, `attendees`, `weekly`). Errors are always plain text on stderr, also with `--json`.
 
 Input: `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` (24-hour clock, `T` may replace the space) and an IANA zone name such as `Europe/London` (not case sensitive). Old link names such as `Japan`, `GB` and `US/Eastern` work. Bare abbreviations such as `EST` or `CET` are refused (see "Not handled"). Only ASCII spaces, tabs and line breaks around the time or zone are ignored.
 
@@ -57,13 +92,14 @@ One command, from the repository root:
 python3 -m unittest
 ```
 
-This runs 53 tests in about 4 seconds. The tests use the standard `unittest` module, so nothing needs to be installed.
+This runs 69 tests in about 5 seconds. The tests use the standard `unittest` module, so nothing needs to be installed.
 
 ## Edge cases covered
 
 Each item has a test in [tests/](tests/).
 
 - **Every clock change in every zone.** The sweep test finds each offset change from 1900 to 2037 in each of 586 zones (about 38,000 changes on the machine that built this). It scans UTC instants in the zone data (`zoneinfo`), which is a different path from the one the program uses. For each change it checks the first, middle and last second of the skipped or repeated time, and the seconds just outside it. The expected answers are worked out from the offsets before and after the change, not from this program's logic (they are computed, not typed in by hand). Sizes run from a few seconds (old local mean time changes) to 24 hours, with 30-minute and 45-minute changes between.
+- **Weekly series, checked two ways.** Hand-computed series (New York with London, Kolkata and Sydney attendees, Lord Howe with a Kathmandu attendee, a meeting inside a skipped hour, a meeting inside a repeated hour, an attendee whose own clock repeats). An independent oracle (written in the test file, using only UTC offsets, with its own search for the meeting instant) agrees with the program on 150 random zone pairs and on 250 series built around real clock changes (the test requires more than 30 of them to put a meeting in a skipped or repeated hour). Meeting counts 0, -1, 521 and 10^9 are refused. A series that runs past year 9999 is an input error.
 - **Skipped time (DST gap)** and **repeated time (DST overlap)** by name: New York, London, Berlin, Sydney, and Dublin (which has negative DST). Exact boundary seconds are checked. Both UTC times are returned for a repeat, earliest first.
 - **Half-hour clock change:** Lord Howe Island moves its clocks by 30 minutes.
 - **Half-hour and 45-minute offsets:** India (+05:30), Nepal (+05:45), Adelaide (+09:30 and +10:30), Newfoundland (-03:30), Chatham Islands (+12:45 and +13:45, including a 45-minute-offset gap and overlap).
@@ -86,6 +122,9 @@ Each item has a test in [tests/](tests/).
 - Future rule changes. The answer is only as good as the installed tz database, and the tool does not print its version. A government can change its rules with little notice. The named-zone tests use zones and years with stable rules. The sweep test holds for any tz database version.
 - A gap has no UTC time. The tool shows the next valid time, which is the requested time moved forward by the size of the gap. This is the same rule Python's `zoneinfo` uses for a skipped time. It is a suggestion, not a fact about what the person meant.
 - Batch input. The tool checks one time per run.
+- Recurrences other than weekly (daily, monthly, "every second Tuesday"), iCalendar (`.ics`) files and exceptions to a series. A series is the same local time every 7 days.
+- Working hours. The drift report does not say whether a time is a good one for an attendee.
+- Calendar apps differ in how they treat a meeting inside a skipped or repeated hour. The report follows RFC 5545 and says so.
 
 ## Main decisions
 
@@ -95,9 +134,10 @@ Each item has a test in [tests/](tests/).
 - **Strict parsing.** A regular expression accepts one format, and only ASCII padding is trimmed. Python's `fromisoformat` accepts many forms and would let odd input through, for example a date with no time.
 - **No guessing.** The tool never picks one of two overlap readings for you. It shows both.
 - **Errors are input errors.** Bad dates, bad zones and out-of-range values raise one exception type, `InputError`, and the command line turns it into exit code 2.
+- **Drift is found by comparing wall-clock times.** For each meeting the program finds the instant (RFC 5545 rules), converts it to each attendee's zone, and groups neighbouring weeks with the same local time and the same day offset. A period boundary is a real change in what the attendee sees.
 - **Attendees are a view, not a scheduler.** `--also` converts the resolved moment into other zones and flags repeated local times. It does not search for a good meeting time.
 - **No hypothesis, no CI file.** The seeded random tests give the same coverage with no install step. A workflow file I could not run here would add risk.
-- **Mutation checks.** `python3 tools/mutation_check.py` (about 1 minute) copies the code, applies 21 deliberate breaks one at a time (swapping `fold`, shifting the gap size, reversing the overlap order, dropping the padding strip, making the separator optional, changing exit codes and others) and runs the tests on each. 20 breaks make tests fail. The 21st (`any` for `all` in the overlap check) behaves the same as the original code, so no test can tell them apart.
+- **Mutation checks.** `python3 tools/mutation_check.py` (about 3 minutes) copies the code, applies 32 deliberate breaks one at a time (swapping `fold`, shifting the gap size, reversing the overlap order, dropping the padding strip, making the separator optional, changing exit codes and others) and runs the tests on each. 31 breaks make tests fail. The 32nd (`any` for `all` in the overlap check) behaves the same as the original code, so no test can tell them apart.
 
 ## How AI tools were used
 

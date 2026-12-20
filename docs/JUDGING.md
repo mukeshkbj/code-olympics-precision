@@ -9,9 +9,9 @@ The event page lists four criteria. The final score is the weighted average acro
 | Criterion | Weight | What judges look for | How this entry answers |
 | --- | --- | --- | --- |
 | Functionality | 30 | It works, core features behave, bad input does not crash it, a judge can run it from the README. | One command to run, one to test. Every bad input gives a clear error and exit code 2. |
-| Discipline Mastery (Precision) | 30 | Correctness under hostile input. Edge-case test coverage. | 53 tests. A sweep of about 38,000 real clock changes from 1900 to 2037, plus a mutation script. Seeded fuzz and random tests. Named edge cases and named gaps in the README. |
-| Code Quality | 20 | Readable structure, sensible names, comments explain why. | One 190-line module, no dependencies, a few comments that say why. Tests are tables of named cases. |
-| Innovation | 20 | An approach judges did not expect, or a familiar problem solved better. | Both UTC readings of a repeated hour, the attendee view with repeated-hour flags, and a test that checks the program against the zone data itself. |
+| Discipline Mastery (Precision) | 30 | Correctness under hostile input. Edge-case test coverage. | 69 tests. A sweep of about 38,000 real clock changes from 1900 to 2037, a second independent oracle for the weekly report, and a mutation script (32 breaks). Seeded fuzz and random tests. Named edge cases and named gaps in the README. |
+| Code Quality | 20 | Readable structure, sensible names, comments explain why. | One module of about 330 lines, no dependencies, a few comments that say why. Tests are tables of named cases. |
+| Innovation | 20 | An approach judges did not expect, or a familiar problem solved better. | The weekly drift report: for a recurring meeting it lists the exact weeks an attendee's local time shifts because two zones change clocks on different dates (the New York and London stand-up that moves for three weeks every spring). Also both UTC readings of a repeated hour, the attendee view with repeated-hour flags, and tests that check the program against the zone data itself. |
 
 Weight conflict: the Raptors judges page gives different weights for Code Olympics (functionality 40, constraint mastery 30, code quality 20, innovation 10). It does not say which edition. The brief itself publishes no weights; the 30/30/20/20 weights come from the event page, which is the source for this edition. The independent review also used 30/30/20/20. The plan works under both: the top two criteria are covered first. Ask on the event Discord if the exact weights matter.
 
@@ -32,7 +32,7 @@ Raptors judges handle a batch of about 10 to 12 projects over about 10 days and 
 
 | Judge action | Where this entry covers it |
 | --- | --- |
-| Clean checkout, one command | `python3 -m unittest`, about 4 seconds, no install. Checked from a fresh clone on Python 3.9, 3.13 and 3.14. |
+| Clean checkout, one command | `python3 -m unittest`, about 5 seconds, no install. Checked from a fresh clone on Python 3.9, 3.13 and 3.14. |
 | Read the tests | `tests/test_precision.py` (named cases), `tests/test_properties.py` (sweep, random, fuzz). Expected values come from the clock-change rules, not from the program. |
 | Empty input | Empty and blank time and zone give exit 2. Missing arguments give exit 2. |
 | Malformed input | Wrong dates, wrong formats, offsets in the text, abbreviations, null characters, Unicode digits. |
@@ -60,4 +60,4 @@ Raptors judges handle a batch of about 10 to 12 projects over about 10 days and 
 
 - No lane is easier. The overall champion needs the top score across all lanes, so a Precision entry needs strong Functionality and Innovation too, not tests alone.
 - The brief names the lane's own risk: claims with no test. Every claim in the README has a test or is listed as not handled.
-- Innovation is the weakest area for a familiar problem. The attendee view and the data-driven sweep test are the two answers to it.
+- Innovation is the weakest area for a familiar problem. The weekly drift report is the answer: it solves a problem people meet every March and October, and calendars hide it. Its output is provable, because an independent oracle checks it.
