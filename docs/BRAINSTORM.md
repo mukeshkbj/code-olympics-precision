@@ -81,3 +81,17 @@ How it is checked:
 - 11 new mutants (wrong repeat, wrong week step, lost day offset, wrong shift sign and others). All are caught.
 
 Estimated effect on the review scores (my estimate, not a measurement): Innovation from about 6.5 to about 7.5 to 8, because the feature is both unusual and checkable. Other scores should not move.
+
+## Round 3: independent re-review of the weekly report
+
+A second independent review (commit d67bdad) scored about 8.2 out of 10: Functionality 8.5, Discipline 8.8, Code quality 7.0, Innovation 8.0. It found 0 mismatches in 1,695 series against its own oracle and no crash on hostile input. Findings and fixes:
+
+| Finding | Fix |
+| --- | --- |
+| A period row showed one UTC offset for the whole period (New York 09:00 with a Chicago attendee) | Periods now split on a change of UTC offset. A test covers New York to Chicago |
+| The header said "1 meetings" | Singular and plural header. A test covers `--weekly 1` |
+| The weekly exit code was undocumented | Exit code is 1 if any meeting is in a skipped or repeated hour of the organiser's clock. Documented and tested |
+| The 520 cap had no boundary test; `5_0` and Arabic-Indic digits were accepted; bad input was echoed in full; the `+Nd` marker had no legend | Boundary tests at 520 and 521. ASCII digits only. Echo cut to 40 characters. Legend line added |
+| 7 weekly mutants survived | Tests added. The mutation script has 43 mutants and 42 are killed. The 43rd is equivalent to the original |
+| One 330-line module, few type annotations | Split into the `tzcheck` package (core, weekly, render, cli). Functions are typed. `precision.py` is a 6-line entry point |
+| `progress.md` time was wrong, `demo.sh` and README used different weekly commands | Fixed. Both use the New York and London command |
