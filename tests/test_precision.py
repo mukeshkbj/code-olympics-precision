@@ -58,6 +58,23 @@ class TestValidTimes(unittest.TestCase):
 
     def test_historical_local_mean_time_uses_seconds_offset(self):
         self.assertEqual(readings("1800-06-01 12:00", "Europe/London"), ("valid", ["1800-06-01T12:01:15Z"]))
+        self.assertIn("(UTC-00:01:15)", describe(resolve("1800-06-01 12:00", "Europe/London")))
+
+    def test_legacy_link_names_are_accepted(self):
+        cases = [
+            ("2026-07-01 12:00", "Singapore", "2026-07-01T04:00:00Z"),
+            ("2026-07-01 12:00", "Japan", "2026-07-01T03:00:00Z"),
+            ("2026-07-01 12:00", "GB", "2026-07-01T11:00:00Z"),
+            ("2026-07-01 12:00", "NZ", "2026-07-01T00:00:00Z"),
+            ("2026-07-01 12:00", "Turkey", "2026-07-01T09:00:00Z"),
+            ("2026-01-15 12:00", "Cuba", "2026-01-15T17:00:00Z"),
+            ("2026-01-15 12:00", "Egypt", "2026-01-15T10:00:00Z"),
+            ("2026-07-01 12:00", "US/Eastern", "2026-07-01T16:00:00Z"),
+            ("2026-07-01 12:00", "Zulu", "2026-07-01T12:00:00Z"),
+        ]
+        for text, zone, expected in cases:
+            with self.subTest(zone=zone):
+                self.assertEqual(readings(text, zone), ("valid", [expected]))
 
 
 class TestGaps(unittest.TestCase):
@@ -221,6 +238,8 @@ class TestHostileInput(unittest.TestCase):
             "2026-03-08 10:00+01:00",
             "2026-03-08 10:00 PM",
             "2026-03-08\n10:00",
+            "\u00a02026-03-08 10:00",
+            "2026-03-08 10:00\u3000",
             "2026-03-08 10:00\x00",
             "２０２６-03-08 10:00",
             "2026-03-08 10:00; DROP TABLE",
@@ -249,6 +268,8 @@ class TestHostileInput(unittest.TestCase):
             "IST",
             "CET",
             "EST5EDT",
+            "Factory",
+            "Singapore City",
             "Z" * 1_000_000,
         ]
         for zone in bad:
@@ -260,6 +281,12 @@ class TestHostileInput(unittest.TestCase):
         with mock.patch.dict(precision.ZONES, clear=True):
             with self.assertRaisesRegex(InputError, "pip install tzdata"):
                 resolve("2026-07-01 12:00", "Europe/London")
+
+    def test_error_messages_stay_short_for_huge_input(self):
+        for text, zone in [("9" * 1_000_000, "UTC"), ("2026-03-08 10:00", "Z" * 1_000_000)]:
+            with self.assertRaises(InputError) as caught:
+                resolve(text, zone)
+            self.assertLess(len(str(caught.exception)), 200)
 
     def test_bare_utc_and_gmt_are_accepted(self):
         for zone in ("UTC", "utc", "GMT"):
@@ -324,7 +351,9 @@ class TestCommandLine(unittest.TestCase):
         self.assertIn("first  occurrence: 2026-11-01T05:30:00Z", done.stdout)
 
     def test_attendees_for_a_valid_time(self):
-        code, out, _ = self.run_cli("2026-10-25 09:00", "Europe/London", "--also", "America/New_York", "--also", "Asia/Kathmandu")
+        code, out, _ = self.run_cli(
+            "2026-10-25 09:00", "Europe/London", "--also", "America/New_York", "--also", "Asia/Kathmandu"
+        )
         self.assertEqual(code, 0)
         self.assertIn("America/New_York  2026-10-25 05:00:00  (UTC-04:00)", out)
         self.assertIn("Asia/Kathmandu    2026-10-25 14:45:00  (UTC+05:45)", out)
@@ -353,6 +382,11 @@ class TestCommandLine(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Asia/Kolkata  2026-06-15 16:30:00", out)
 
+    def test_repeated_attendee_zones_print_once(self):
+        also = ["--also", "Asia/Kolkata", "--also", "asia/kolkata ", "--also", "Asia/Kolkata"]
+        _, out, _ = self.run_cli("2026-06-15 12:00", "UTC", *also)
+        self.assertEqual(out.count("Asia/Kolkata"), 1)
+
     def test_bad_attendee_zone_or_range_is_an_input_error(self):
         self.assertEqual(self.run_cli("2026-07-01 12:00", "UTC", "--also", "Nowhere/X")[0], 2)
         self.assertEqual(self.run_cli("9999-12-31 12:00", "UTC", "--also", "Pacific/Kiritimati")[0], 2)
@@ -366,7 +400,10 @@ class TestCommandLine(unittest.TestCase):
         self.assertEqual(data["offsets"], ["UTC-04:00", "UTC-05:00"])
         self.assertEqual(data["shift_seconds"], 3600)
         self.assertIsNone(data["next_valid"])
-        self.assertEqual(data["attendees"][1]["views"][0], {"zone": "Asia/Kolkata", "local": "2026-11-01T12:00:00+05:30", "repeat": None})
+        self.assertEqual(
+            data["attendees"][1]["views"][0],
+            {"zone": "Asia/Kolkata", "local": "2026-11-01T12:00:00+05:30", "repeat": None},
+        )
 
     def test_json_for_gap_and_valid(self):
         gap = json.loads(self.run_cli("2026-03-08 02:30", "America/New_York", "--json")[1])
@@ -375,9 +412,16 @@ class TestCommandLine(unittest.TestCase):
         self.assertEqual((valid["status"], valid["utc"], valid["attendees"]), ("valid", ["2026-06-15T06:30:00Z"], []))
 
     def test_unicode_and_huge_arguments_never_traceback(self):
-        for args in (["２０２６-03-08 10:00", "UTC"], ["2026-03-08 10:00", "Zürich/Stadt"], ["9" * 100_000, "UTC"], ["2026-03-08 10:00", "x" * 100_000]):
+        cases = (
+            ["２０２６-03-08 10:00", "UTC"],
+            ["2026-03-08 10:00", "Zürich/Stadt"],
+            ["9" * 100_000, "UTC"],
+            ["2026-03-08 10:00", "x" * 100_000],
+        )
+        for args in cases:
             with self.subTest(arg=args[0][:12] + args[1][:12]):
-                done = subprocess.run([sys.executable, str(ROOT / "precision.py"), *args], capture_output=True, text=True, cwd=ROOT)
+                command = [sys.executable, str(ROOT / "precision.py"), *args]
+                done = subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
                 self.assertEqual(done.returncode, 2)
                 self.assertTrue(done.stderr.startswith("error:"), done.stderr[:200])
                 self.assertNotIn("Traceback", done.stderr)
