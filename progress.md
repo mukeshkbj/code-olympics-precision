@@ -12,7 +12,7 @@ Last updated: Sun 20 Dec 2026, 08:40 UTC.
 
 ## Remaining
 - A team member reads the code and can explain every part (brief rule: one member must explain all code).
-- Fresh-clone test from the public URL.
+- Fresh-clone test from the public URL (a local clone already passes: 33 tests OK, `demo.sh` runs).
 - Optional live screen recording to replace the rendered video.
 - Register every team member (Tally form). Create the public GitHub repository. Push. Submit.
 
