@@ -11,7 +11,7 @@ Run from the repository root. Each step has the command and the words to say.
 7. `python3 precision.py "2026-06-15 12:00" Asia/Kathmandu`. Say: "A 45-minute offset works too."
 8. `python3 precision.py "2026-02-29 12:00" Europe/London`. Say: "Bad input is refused with a clear error and exit code 2."
 9. `python3 precision.py "2011-12-30 12:00" Pacific/Apia`. Say: "Samoa skipped a whole day in 2011."
-10. `python3 -m unittest`. Say: "One command runs all 50 tests. One of them checks about 27,000 real clock changes in every zone against the zone data."
+10. `python3 -m unittest`. Say: "One command runs all 53 tests. One of them checks about 38,000 real clock changes in every zone against the zone data."
 11. Close. Say: "Python standard library only. The README lists every edge case we test and every case we do not handle."
 
 `./demo.sh` runs steps 2 to 10 in one go.

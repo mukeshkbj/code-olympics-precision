@@ -6,7 +6,7 @@ When clocks change, some local times do not exist and some happen twice. "Meet a
 
 ## Run it
 
-Requirements: Python 3.9 or later and an IANA time-zone database. Linux and macOS include the database. On Windows, run `pip install tzdata` first. The program has no other dependencies. The tests pass on Python 3.9, 3.13 and 3.14 (macOS).
+Requirements: Python 3.9 or later and an IANA time-zone database. Linux and macOS include the database. On Windows the database is missing by default, so run `pip install tzdata` first (I could not test on Windows). The program has no other dependencies. The tests pass on Python 3.9, 3.13 and 3.14 (macOS).
 
 ```
 python3 precision.py "2026-11-01 01:30" America/New_York
@@ -41,11 +41,11 @@ python3 precision.py "2026-10-25 00:30" UTC --also Europe/London --also America/
     America/New_York  2026-10-24 20:30:00  (UTC-04:00)
 ```
 
-Add `--json` for machine-readable output (keys: `local`, `zone`, `status`, `shift_seconds`, `utc`, `offsets`, `next_valid`, `attendees`).
+Duplicate zones are shown once. Add `--json` for machine-readable output (keys: `local`, `zone`, `status`, `shift_seconds`, `utc`, `offsets`, `next_valid`, `attendees`). Errors are always plain text on stderr, also with `--json`.
 
-Input: `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` (24-hour clock, `T` may replace the space) and an IANA `Region/City` zone name such as `Europe/London` (not case sensitive). `UTC` and `GMT` also work.
+Input: `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` (24-hour clock, `T` may replace the space) and an IANA zone name such as `Europe/London` (not case sensitive). Old link names such as `Japan`, `GB` and `US/Eastern` work. Bare abbreviations such as `EST` or `CET` are refused (see "Not handled"). Only ASCII spaces, tabs and line breaks around the time or zone are ignored.
 
-Exit codes: `0` the time is valid and has one UTC time. `1` the time is ambiguous or does not exist. `2` the input is invalid (the error goes to stderr).
+Exit codes: `0` the time is valid and has one UTC time. `1` the time is ambiguous or does not exist (use `--json` and read `status` to tell them apart). `2` the input is invalid (the error goes to stderr).
 
 `./demo.sh` runs the commands shown in the demo video. The video is [demo/precision-demo.mp4](demo/precision-demo.mp4). It is rendered from the real output of `demo.sh`. It is not a live screen capture.
 
@@ -57,13 +57,13 @@ One command, from the repository root:
 python3 -m unittest
 ```
 
-This runs 50 tests in about 3 seconds. The tests use the standard `unittest` module, so nothing needs to be installed.
+This runs 53 tests in about 4 seconds. The tests use the standard `unittest` module, so nothing needs to be installed.
 
 ## Edge cases covered
 
 Each item has a test in [tests/](tests/).
 
-- **Every clock change in every zone.** The sweep test finds each offset change from 1970 to 2037 in each of 555 zones (about 27,000 changes on the machine that built this), using only the zone's UTC-to-local data. For each change it checks the first, middle and last second of the skipped or repeated time, and the seconds just outside it. The expected answers come from the change itself, not from this program's logic. Sizes seen include 15, 30, 45 and 90 minutes, and 24 hours.
+- **Every clock change in every zone.** The sweep test finds each offset change from 1900 to 2037 in each of 586 zones (about 38,000 changes on the machine that built this). It scans UTC instants in the zone data (`zoneinfo`), which is a different path from the one the program uses. For each change it checks the first, middle and last second of the skipped or repeated time, and the seconds just outside it. The expected answers are worked out from the offsets before and after the change, not from this program's logic (they are computed, not typed in by hand). Sizes run from a few seconds (old local mean time changes) to 24 hours, with 30-minute and 45-minute changes between.
 - **Skipped time (DST gap)** and **repeated time (DST overlap)** by name: New York, London, Berlin, Sydney, and Dublin (which has negative DST). Exact boundary seconds are checked. Both UTC times are returned for a repeat, earliest first.
 - **Half-hour clock change:** Lord Howe Island moves its clocks by 30 minutes.
 - **Half-hour and 45-minute offsets:** India (+05:30), Nepal (+05:45), Adelaide (+09:30 and +10:30), Newfoundland (-03:30), Chatham Islands (+12:45 and +13:45, including a 45-minute-offset gap and overlap).
@@ -79,7 +79,7 @@ Each item has a test in [tests/](tests/).
 
 ## Not handled
 
-- Place names such as `London`, and abbreviations such as `EST`, `PST` or `IST`. Abbreviations are ambiguous (`IST` is India, Ireland and Israel), so the tool refuses them. Use `Region/City` names.
+- City names such as `London`, and abbreviations such as `EST`, `PST` or `IST`. Abbreviations are ambiguous (`IST` is India, Ireland and Israel), so the tool refuses them. The old IANA names `EST`, `MST`, `HST`, `CET`, `EET`, `WET`, `MET`, `EST5EDT`, `CST6CDT`, `MST7MDT` and `PST8PDT` are refused for the same reason, because they do not follow the daylight time rules people expect. Other legacy IANA names work.
 - Input formats other than ISO order with a 24-hour clock. `03/04/2026`, `1:30 PM` and `2026-3-8` are refused on purpose, because loose formats are themselves ambiguous.
 - Times with an offset in the text (`...+01:00`, `...Z`). The place decides the offset, so a conflicting offset is an error.
 - Fractional seconds and leap seconds (`23:59:60`).
@@ -92,15 +92,15 @@ Each item has a test in [tests/](tests/).
 - **Standard library only.** `zoneinfo` carries the tz database and the `fold` rule (PEP 495). Writing my own rules would be less correct, and a dependency would make a clean checkout harder to run.
 - **Classify by comparing both readings.** The tool reads the local time with `fold=0` and `fold=1`. Equal UTC offsets mean the time is valid. Different offsets mean a clock change. Converting each reading to UTC and back tells a gap (the time does not survive the round trip) from an overlap (it does).
 - **Test against the data, not against the code.** The sweep test finds clock changes by scanning UTC instants, which is a different path from the `fold` path the program uses. Named-zone tests use answers computed by hand from the clock-change rules.
-- **Strict parsing.** A regular expression accepts one format. Python's `fromisoformat` accepts many forms and would let odd input through, for example a date with no time.
+- **Strict parsing.** A regular expression accepts one format, and only ASCII padding is trimmed. Python's `fromisoformat` accepts many forms and would let odd input through, for example a date with no time.
 - **No guessing.** The tool never picks one of two overlap readings for you. It shows both.
 - **Errors are input errors.** Bad dates, bad zones and out-of-range values raise one exception type, `InputError`, and the command line turns it into exit code 2.
 - **Attendees are a view, not a scheduler.** `--also` converts the resolved moment into other zones and flags repeated local times. It does not search for a good meeting time.
 - **No hypothesis, no CI file.** The seeded random tests give the same coverage with no install step. A workflow file I could not run here would add risk.
-- **Mutation checks.** I broke the code on purpose in 15 ways (swapping `fold`, shifting the gap size, reversing the overlap order, dropping the padding strip, making the separator optional, changing exit codes and others). 14 changes made tests fail. The 15th (`any` for `all` in the overlap check) behaves the same as the original code, so no test can tell them apart.
+- **Mutation checks.** `python3 tools/mutation_check.py` (about 1 minute) copies the code, applies 21 deliberate breaks one at a time (swapping `fold`, shifting the gap size, reversing the overlap order, dropping the padding strip, making the separator optional, changing exit codes and others) and runs the tests on each. 20 breaks make tests fail. The 21st (`any` for `all` in the overlap check) behaves the same as the original code, so no test can tell them apart.
 
 ## How AI tools were used
 
-Claude Code (model Claude Sonnet 5.5) wrote the code in `precision.py`, the tests, the docs, this README and the demo video renderer, working in a local git repository. The idea, the discipline and the scope were chosen by the entrant before the build. Claude wrote the first draft of every file, ran the tests, checked its own tests by breaking the code on purpose, and reviewed the program as a strict judge would (see `docs/BRAINSTORM.md`). Commits written with Claude's help carry a `Co-Authored-By: Claude` line.
+Claude Code (model Claude Sonnet 5.5) wrote the code in `precision.py`, the tests, the docs, this README and the demo video renderer, working in a local git repository. The idea, the discipline and the scope were chosen by the entrant before the build. Claude wrote the first draft of every file, ran the tests, checked its own tests by breaking the code on purpose, and reviewed the program as a strict judge would (see `docs/BRAINSTORM.md`). A second, separate Claude session then reviewed the repository from a fresh clone against the brief. It found no correctness bug, and its findings are fixed or listed under "Not handled". Commits written with Claude's help carry a `Co-Authored-By: Claude` line.
 
 The video was rendered by a script (Python with Pillow and ffmpeg) from the output of `demo.sh`. That script is not part of this repository.

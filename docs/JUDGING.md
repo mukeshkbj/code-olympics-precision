@@ -9,11 +9,11 @@ The event page lists four criteria. The final score is the weighted average acro
 | Criterion | Weight | What judges look for | How this entry answers |
 | --- | --- | --- | --- |
 | Functionality | 30 | It works, core features behave, bad input does not crash it, a judge can run it from the README. | One command to run, one to test. Every bad input gives a clear error and exit code 2. |
-| Discipline Mastery (Precision) | 30 | Correctness under hostile input. Edge-case test coverage. | 50 tests. A sweep of about 27,000 real clock changes. Seeded fuzz and random tests. Named edge cases and named gaps in the README. |
-| Code Quality | 20 | Readable structure, sensible names, comments explain why. | One 170-line module, no dependencies, no comments needed. Tests are tables of named cases. |
+| Discipline Mastery (Precision) | 30 | Correctness under hostile input. Edge-case test coverage. | 53 tests. A sweep of about 38,000 real clock changes from 1900 to 2037, plus a mutation script. Seeded fuzz and random tests. Named edge cases and named gaps in the README. |
+| Code Quality | 20 | Readable structure, sensible names, comments explain why. | One 190-line module, no dependencies, a few comments that say why. Tests are tables of named cases. |
 | Innovation | 20 | An approach judges did not expect, or a familiar problem solved better. | Both UTC readings of a repeated hour, the attendee view with repeated-hour flags, and a test that checks the program against the zone data itself. |
 
-Open question: the Raptors judges page gives different weights for Code Olympics (functionality 40, constraint mastery 30, code quality 20, innovation 10). It does not say which edition. The event page (30/30/20/20) is the source for this edition. The plan works under both: the top two criteria are covered first.
+Weight conflict: the Raptors judges page gives different weights for Code Olympics (functionality 40, constraint mastery 30, code quality 20, innovation 10). It does not say which edition. The brief itself publishes no weights; the 30/30/20/20 weights come from the event page, which is the source for this edition. The independent review also used 30/30/20/20. The plan works under both: the top two criteria are covered first. Ask on the event Discord if the exact weights matter.
 
 Judges score on a five-point scale. Each judge works alone and never sees other scores. Every team gets written comments.
 
@@ -32,7 +32,7 @@ Raptors judges handle a batch of about 10 to 12 projects over about 10 days and 
 
 | Judge action | Where this entry covers it |
 | --- | --- |
-| Clean checkout, one command | `python3 -m unittest`, about 3 seconds, no install. Checked from a fresh clone on Python 3.9, 3.13 and 3.14. |
+| Clean checkout, one command | `python3 -m unittest`, about 4 seconds, no install. Checked from a fresh clone on Python 3.9, 3.13 and 3.14. |
 | Read the tests | `tests/test_precision.py` (named cases), `tests/test_properties.py` (sweep, random, fuzz). Expected values come from the clock-change rules, not from the program. |
 | Empty input | Empty and blank time and zone give exit 2. Missing arguments give exit 2. |
 | Malformed input | Wrong dates, wrong formats, offsets in the text, abbreviations, null characters, Unicode digits. |

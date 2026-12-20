@@ -1,19 +1,17 @@
 # Progress
 
-Last updated: Sun 20 Dec 2026, about 09:30 UTC.
+Last updated: Sun 20 Dec 2026, about 11:00 UTC.
 
 ## Done
-- `precision.py` (174 lines, standard library): parse, classify (valid, gap, overlap), both UTC readings for a repeat, attendee view (`--also`), `--json`, exit codes 0/1/2.
-- 50 tests, `python3 -m unittest`, about 3 seconds. Evidence: `Ran 50 tests ... OK` on Python 3.9, 3.13 and 3.14.
-  - `tests/test_precision.py`: named zones, boundaries, leap days, odd offsets, hostile input, command line.
-  - `tests/test_properties.py`: sweep of every clock change 1970 to 2037 in 555 zones (27,412 on this machine), 3,000 seeded random pairs, 6,000 fuzz strings.
-- Mutation check: 15 deliberate breaks. 14 fail the tests. 1 is equivalent to the original (`any` for `all`).
-- Self-review as a strict judge from a fresh clone. Four weaknesses fixed (see `docs/BRAINSTORM.md`).
-- `README.md` rewritten: discipline, run, test command, edge cases covered, not handled, decisions, AI use.
-- `docs/JUDGING.md` (criteria, prizes, judge actions), `docs/BRAINSTORM.md` (15 ideas scored, 7 done).
+- `precision.py` (standard library only): parse, classify (valid, gap, overlap), both UTC readings for a repeat, attendee view (`--also`, repeatable, deduplicated), `--json`, exit codes 0/1/2.
+- 53 tests, `python3 -m unittest`, about 4 seconds. Evidence: `Ran 53 tests ... OK` on Python 3.9, 3.13 and 3.14.
+  - `tests/test_precision.py`: named zones, boundaries, leap days, odd offsets, legacy names, hostile input, command line.
+  - `tests/test_properties.py`: sweep of every clock change 1900 to 2037 in 586 zones (38,180 on this machine), 3,000 seeded random pairs, 6,000 fuzz strings.
+- `tools/mutation_check.py`: 21 deliberate breaks, 20 killed, 1 equivalent to the original.
+- Two reviews: my own strict-judge pass, and a separate Claude session that found no correctness bug. All findings fixed or listed (see `docs/BRAINSTORM.md`).
+- `README.md`, `docs/JUDGING.md`, `docs/BRAINSTORM.md`, `walkthrough.md` match the final code.
 - `docs/SUBMISSION_DRAFT.md`: answers for both Tally forms. Local only, listed in `.gitignore`.
-- Demo video regenerated (63 s) with the attendee scene. `demo.sh`, `walkthrough.md` updated.
-- Commit email set to the GitHub noreply address. History rewritten with the command below.
+- Demo video regenerated from the final `demo.sh`. Commit email is the GitHub noreply address on every commit.
 
 ## Remaining (needs the user)
 - Read the code so one person can explain every part (guide at the end of `docs/SUBMISSION_DRAFT.md`).
@@ -22,7 +20,7 @@ Last updated: Sun 20 Dec 2026, about 09:30 UTC.
 - Optional: a live screen recording; a CI workflow after the push.
 
 ## Commands
-Rewrite author and committer, keeping commit times:
+Rewrite author and committer on all commits, keeping commit times (already run; the repo now has only noreply addresses):
 
 ```
 FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --env-filter 'export GIT_AUTHOR_NAME="Mukesh Agrawal" GIT_COMMITTER_NAME="Mukesh Agrawal" GIT_AUTHOR_EMAIL="<address>" GIT_COMMITTER_EMAIL="<address>"' -- --all
